@@ -249,9 +249,10 @@ sudo tailscale funnel status
 sudo tailscale funnel --https=443 off
 cd ~/Deploying-ChatBot/deploy && sudo docker compose stop
 sudo systemctl stop llama-tier2
-# Optional: prevent auto-start after a reboot
+# Optional: prevent llama-tier2 from auto-starting after a reboot
 sudo systemctl disable llama-tier2
 ```
+*(Because containers use `restart: unless-stopped`, `docker compose stop` also keeps them stopped after a reboot until you run `docker compose start`.)*
 **2. On `node02`:**
 ```bash
 sudo systemctl stop llama-tier3
