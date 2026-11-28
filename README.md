@@ -228,3 +228,33 @@ curl -s http://127.0.0.1:8082/health && echo ""
 curl -s http://192.168.9.135:8083/health && echo ""
 curl -s http://192.168.9.135:8083/props | grep -o '"model_path":"[^"]*"'
 ```
+
+---
+
+## 8. Applied Inference & Systems Techniques: Code Map & Why These Were Chosen
+
+### A. Where Each Active Technique Lives in Code
+| Technique | Exact File & Lines | Implementation |
+|---|---|---|
+| **`Q4_K_M` Quantization** | [`migrate_to_gemma3_single_node01.sh`](scripts/migrate_to_gemma3_single_node01.sh#L39), [`swap_node02_stheno.sh`](scripts/swap_node02_stheno.sh#L12) | 4-bit GGUF weights (`Q8_0` mmproj on `node01`) |
+| **FlashAttention** | [`llama-tier2.service`](systemd/llama-tier2.service#L23), [`llama-tier3-stheno.service`](systemd/llama-tier3-stheno.service#L22) | `--flash-attn on` in bare-metal `llama-server` |
+| **KV-Cache Quantization (`q8_0`)** | [`llama-tier2.service`](systemd/llama-tier2.service#L24-L25), [`llama-tier3-stheno.service`](systemd/llama-tier3-stheno.service#L23-L24) | `--cache-type-k q8_0 --cache-type-v q8_0` |
+| **Prefix KV Caching** | [`llama-tier2.service`](systemd/llama-tier2.service#L26), [`router.py`](gateway/app/router.py#L645-L647) | `--cache-reuse 256` + static `YYYY-MM-DD` system prompt prefix |
+| **P/E-Core CPU Isolation** | [`llama-tier2.service`](systemd/llama-tier2.service#L11), [`docker-compose.yml`](deploy/docker-compose.yml#L6) | `CPUAffinity=0 2 4 6 8 10 12 14` (P-cores) vs `cpuset: "16-19"` (E-cores) |
+| **Cascaded Semantic Routing** | [`router.py`](gateway/app/router.py#L209-L255), [`router.py`](gateway/app/router.py#L345-L515) | `SemanticScorer` (`BAAI/bge-small-en-v1.5`) + heuristics |
+| **Dynamic Token Budgeting** | [`router.py`](gateway/app/router.py#L383-L398), [`config.py`](gateway/app/config.py#L29-L32) | Scales `max_tokens` (`220` / `768` / `2048` / `4096`) per prompt |
+| **Test-Time Compute (`Thinking`)** | [`router.py`](gateway/app/router.py#L473-L483), [`main.py`](gateway/app/main.py#L379-L380) | `supports_thinking()` sends `enable_thinking` only to `PRO` (`Qwen3.5-9B`) |
+| **Exact + Semantic Redis Cache** | [`cache.py`](gateway/app/cache.py#L58-L90), [`main.py`](gateway/app/main.py#L301-L314) | SHA-256 exact lookup + `0.88` cosine-similarity ring |
+| **Parallel Async I/O** | [`main.py`](gateway/app/main.py#L274-L278) | `asyncio.gather(get_persona, recall_memories, fetch_prompt_urls)` |
+| **RAG / Live Web & Image Tools** | [`web_search.py`](gateway/app/web_search.py#L96-L120), [`docker-compose.yml`](deploy/docker-compose.yml#L33-L35) | SearXNG tool execution + OpenWebUI `vector_db` |
+| **DRY & Tokenizer-Safe Sampling** | [`main.py`](gateway/app/main.py#L381-L388), [`router.py`](gateway/app/router.py#L609-L619) | `dry_multiplier=0.8`, `repeat_last_n=128`, `frequency_penalty=0.0` |
+| **Context Trimmer & Circuit Breaker** | [`router.py`](gateway/app/router.py#L578-L607), [`backends.py`](gateway/app/backends.py#L24-L60) | Strict `trim_messages_for_ctx()` + `node1_semaphore` + `node2_state` breaker |
+
+### B. Why These 13 Specifically—and Why Not the Others (Yet)?
+Every technique in LabAI was chosen specifically for **`2× i7-12700` (`14 GiB` RAM, CPU-only, `100 Mbps`/`1 Gbps` LAN)**:
+
+- **Skipped because they require GPUs / special silicon:** `vLLM` / `PagedAttention`, `FP8`/`FP4` Tensor Cores, `2:4 Sparsity`, `NVLink`, `Groq` SRAM, `KTransformers` GPU+CPU offloading, and `DualPipe`. *(Once we add RTX 3050+ GPUs, `vLLM` or `llama.cpp` CUDA + `-ot exps=CPU` plug straight in **instead of** CPU-only `llama-server`.)*
+- **Skipped because of `14 GiB` RAM / `100 Mbps` LAN limits:** `llama.cpp` RPC sharding across nodes and `AirLLM` SSD streaming would drop speed to `~0.2–2 tok/s` on 14 GiB CPU nodes. *(With 3× 64 GB + 3050 nodes, RPC + MoE can sit **alongside** fast daily nodes.)*
+- **Skipped because they are alternative model architectures:** `Diffusion LLMs`, `BLT`, `SNN`, `CLA/YOCO`, `MLA` (requires retraining the base model weights).
+- **Easy future add-ons *with* our current stack (zero hardware change):** **Prompt-Lookup Speculative Decoding (`--lookup`)** for code editing, **`Linux HugePages`**, **Multi-LoRA** on `node02`, and **Rolling Context Summarization** in `gateway/app/router.py`.
+
