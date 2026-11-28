@@ -229,6 +229,51 @@ curl -s http://192.168.9.135:8083/health && echo ""
 curl -s http://192.168.9.135:8083/props | grep -o '"model_path":"[^"]*"'
 ```
 
+### Pause, Shut Down & Resume (Data, Accounts & Models Stay Safe)
+
+> **Important:** `docker compose stop` and `systemctl stop` never delete your chats (`deploy_openwebui_data` volume), user accounts, or `.gguf` models. Never pass `-v` to `docker compose down` unless you intentionally want to wipe all OpenWebUI data.
+
+#### A. Pause Public Access Only *(Keep private Tailscale/LAN access running)*
+```bash
+# On node01 — turn off public HTTPS URL
+sudo tailscale funnel --https=443 off
+
+# Turn public HTTPS URL back on anytime (https://node01.taila22155.ts.net/)
+sudo tailscale funnel --bg 80
+sudo tailscale funnel status
+```
+
+#### B. Full Shutdown / Pause Everything *(Frees 100% CPU & RAM on both nodes)*
+**1. On `node01`:**
+```bash
+sudo tailscale funnel --https=443 off
+cd ~/Deploying-ChatBot/deploy && sudo docker compose stop
+sudo systemctl stop llama-tier2
+# Optional: prevent auto-start after a reboot
+sudo systemctl disable llama-tier2
+```
+**2. On `node02`:**
+```bash
+sudo systemctl stop llama-tier3
+# Optional: prevent auto-start after a reboot
+sudo systemctl disable llama-tier3
+```
+
+#### C. Resume / Turn Everything Back On
+**1. On `node02`:**
+```bash
+sudo systemctl enable --now llama-tier3
+curl -s http://127.0.0.1:8083/health && echo ""
+```
+**2. On `node01`:**
+```bash
+sudo systemctl enable --now llama-tier2
+cd ~/Deploying-ChatBot/deploy && sudo docker compose start
+sudo tailscale funnel --bg 80
+sudo tailscale funnel status
+curl -s http://127.0.0.1:8082/health && echo ""
+```
+
 ---
 
 ## 8. Applied Inference & Systems Techniques: Code Map & Why These Were Chosen
