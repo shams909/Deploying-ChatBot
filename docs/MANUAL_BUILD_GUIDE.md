@@ -186,9 +186,63 @@ curl -s http://127.0.0.1:8083/health && echo ""
 
 ---
 
-## Phase 3: Building the `labai-gateway` Control Plane (Code Architecture)
+## Phase 3: Initializing the Repo & Building `labai-gateway` From Scratch
 
-Instead of pointing OpenWebUI directly at `llama-server`, we built a custom **FastAPI** control plane in `gateway/`:
+### A. Initialize the Repository & Folder Tree
+```bash
+mkdir -p ~/Deploying-ChatBot/{gateway/app,gateway/tests,deploy/searxng,deploy/grafana/provisioning,systemd,docs}
+cd ~/Deploying-ChatBot
+git init
+touch gateway/app/__init__.py
+```
+
+### B. Create `gateway/requirements.txt`, `gateway/pytest.ini` & `gateway/Dockerfile`
+
+1. **`gateway/requirements.txt`**:
+```text
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+httpx==0.28.1
+redis==5.2.1
+pydantic==2.10.4
+pydantic-settings==2.7.1
+prometheus-client==0.21.1
+numpy==2.2.1
+fastembed==0.5.1
+pytest==8.3.4
+```
+
+2. **`gateway/pytest.ini`**:
+```ini
+[pytest]
+pythonpath = .
+testpaths = tests
+```
+
+3. **`gateway/Dockerfile`**:
+```dockerfile
+FROM python:3.12-slim
+
+WORKDIR /app
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    FASTEMBED_CACHE_PATH=/app/.fastembed_cache
+
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY app/ ./app/
+COPY tests/ ./tests/
+
+EXPOSE 8000
+
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
+```
+
+### C. Python Control Plane Modules (`gateway/app/`)
+
+Instead of pointing OpenWebUI directly at `llama-server`, we built the FastAPI control plane in `gateway/app/`:
 
 1. **`gateway/app/config.py`**: Loads all `LABAI_*` environment variables via `pydantic-settings`:
    - `tier1_url` & `tier2_url` → `node01:8082`, `tier3_url` → `node02:8083`
@@ -215,7 +269,7 @@ Instead of pointing OpenWebUI directly at `llama-server`, we built a custom **Fa
    - `DRY` sampler (`dry_multiplier=0.8`, `dry_base=1.75`, `dry_allowed_length=2`, `dry_penalty_last_n=512`) and `repeat_last_n=128` on conversational/mode turns.
    - Prometheus metrics (`/metrics`).
 
-### Verify Gateway Logic With Unit Tests Before Building Docker
+### D. Verify Gateway Logic With Unit Tests Before Building Docker
 ```bash
 cd ~/Deploying-ChatBot/gateway
 python3 -m pytest -v
@@ -224,7 +278,7 @@ python3 -m pytest -v
 
 ---
 
-## Phase 4: Hand-Configuring Docker, Caddy, SearXNG & Monitoring (`node01`)
+## Phase 4: Hand-Writing Docker, Caddy, SearXNG & Prometheus (`node01`)
 
 1. **Install Docker & Compose v2 on `node01`:**
 ```bash
@@ -233,25 +287,253 @@ sudo systemctl enable --now docker
 sudo usermod -aG docker "$USER"
 ```
 
-2. **Create `deploy/.env` with real cryptographic secrets:**
-```bash
-cd ~/Deploying-ChatBot/deploy
-cp .env.example .env
-sed -i "s/change-me-webui-secret/$(openssl rand -hex 32)/" .env
-sed -i "s/change-me-searxng-secret/$(openssl rand -hex 32)/" .env
+2. **Create `deploy/Caddyfile`** (unbuffered SSE streaming via `flush_interval -1`):
+```caddyfile
+:80 {
+	encode gzip
+
+	reverse_proxy open-webui:8080 {
+		flush_interval -1
+		header_up X-Real-IP {remote_host}
+	}
+}
 ```
 
-3. **Verify `deploy/Caddyfile` (unbuffered SSE streaming):**
-   - Must include `flush_interval -1` so tokens stream word-by-word instead of buffering.
-4. **Verify `deploy/searxng/settings.yml`:**
-   - Must enable `json` under `search.formats` so `labai-gateway` can query `/search?format=json`.
-5. **Pin all 7 containers to E-cores (`cpuset: "16-19"`) in `deploy/docker-compose.yml` and start:**
+3. **Create `deploy/searxng/settings.yml`** (enables JSON API for `labai-gateway`):
+```yaml
+use_default_settings: true
+
+server:
+  limiter: false
+  image_proxy: true
+
+search:
+  safe_search: 0
+  formats:
+    - html
+    - json
+```
+
+4. **Create `deploy/prometheus.yml`**:
+```yaml
+global:
+  scrape_interval: 2s
+  evaluation_interval: 2s
+
+scrape_configs:
+  - job_name: "labai-gateway"
+    static_configs:
+      - targets: ["gateway:8000"]
+
+  - job_name: "llama-tier1-node01"
+    static_configs:
+      - targets: ["host.docker.internal:8081"]
+
+  - job_name: "llama-tier2-node01"
+    static_configs:
+      - targets: ["host.docker.internal:8082"]
+
+  - job_name: "llama-tier3-node02"
+    static_configs:
+      - targets: ["192.168.9.135:8083"]
+
+  - job_name: "node01-system"
+    static_configs:
+      - targets: ["node-exporter:9100"]
+
+  - job_name: "node02-system"
+    static_configs:
+      - targets: ["192.168.9.135:9100"]
+```
+
+5. **Create `deploy/.env.example` and `deploy/.env` with real secrets:**
+```bash
+cat <<'EOF' > ~/Deploying-ChatBot/deploy/.env.example
+WEBUI_SECRET_KEY=replace-with-openssl-rand-hex-32
+SEARXNG_SECRET_KEY=replace-with-openssl-rand-hex-32
+GRAFANA_ADMIN_USER=admin
+GRAFANA_ADMIN_PASSWORD=change-me-in-dot-env
+WORKER_IP=192.168.9.135
+LABAI_ENABLE_ROUTING_BADGE=false
+LABAI_ENABLE_THINK_STEERING=true
+LABAI_ENABLE_AUTO_WEB_SEARCH=true
+LABAI_ENABLE_LONG_TERM_MEMORY=true
+LABAI_VISION_ENABLED=true
+LABAI_TIER1_VISION_ENABLED=false
+LABAI_NODE1_MAX_CONCURRENT=3
+LABAI_USER_TOKEN_QUOTA=10000
+TZ=Asia/Dhaka
+EOF
+
+cd ~/Deploying-ChatBot/deploy
+cp .env.example .env
+sed -i "s/replace-with-openssl-rand-hex-32/$(openssl rand -hex 32)/" .env
+sed -i "s/replace-with-openssl-rand-hex-32/$(openssl rand -hex 32)/" .env
+```
+
+6. **Create `deploy/docker-compose.yml` (all 8 containers pinned to E-cores `cpuset: "16-19"`):**
+```yaml
+services:
+  caddy:
+    image: caddy:2-alpine
+    container_name: labai-caddy
+    restart: unless-stopped
+    cpuset: "16-19"
+    ports:
+      - "80:80"
+      - "8080:80"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on:
+      - open-webui
+    networks:
+      - labai-net
+
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:main
+    container_name: labai-openwebui
+    restart: unless-stopped
+    cpuset: "16-19"
+    ports:
+      - "3000:8080"
+    environment:
+      - WEBUI_SECRET_KEY=${WEBUI_SECRET_KEY:-change-me-webui-secret}
+      - OPENAI_API_BASE_URL=http://gateway:8000/v1
+      - OPENAI_API_KEY=labai-local-key
+      - ENABLE_OLLAMA_API=false
+      - ENABLE_FORWARD_USER_INFO_HEADERS=true
+      - ENABLE_CODE_INTERPRETER=true
+      - ENABLE_MEMORY=false
+      - ENABLE_RAG_WEB_SEARCH=true
+      - RAG_WEB_SEARCH_ENGINE=searxng
+      - SEARXNG_QUERY_URL=http://searxng:8080/search?q=<query>
+      - DEFAULT_MODELS=labai-auto
+      - WEBUI_NAME=LabAI Campus Assistant
+    volumes:
+      - openwebui_data:/app/backend/data
+    depends_on:
+      - gateway
+      - searxng
+    networks:
+      - labai-net
+
+  gateway:
+    build:
+      context: ../gateway
+      dockerfile: Dockerfile
+    container_name: labai-gateway
+    restart: unless-stopped
+    cpuset: "16-19"
+    ports:
+      - "8000:8000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      - LABAI_TIER1_URL=${LABAI_TIER1_URL:-http://host.docker.internal:8082}
+      - LABAI_TIER2_URL=${LABAI_TIER2_URL:-http://host.docker.internal:8082}
+      - LABAI_TIER3_URL=http://${WORKER_IP:-192.168.9.135}:8083
+      - LABAI_TIER1_SUPPORTS_THINKING=${LABAI_TIER1_SUPPORTS_THINKING:-false}
+      - LABAI_TIER2_SUPPORTS_THINKING=${LABAI_TIER2_SUPPORTS_THINKING:-false}
+      - LABAI_TIER3_SUPPORTS_THINKING=${LABAI_TIER3_SUPPORTS_THINKING:-true}
+      - LABAI_NODE1_MAX_CONCURRENT=${LABAI_NODE1_MAX_CONCURRENT:-3}
+      - LABAI_REDIS_URL=redis://redis:6379/0
+      - LABAI_SEARXNG_URL=http://searxng:8080
+      - LABAI_ENABLE_ROUTING_BADGE=${LABAI_ENABLE_ROUTING_BADGE:-false}
+      - LABAI_ENABLE_THINK_STEERING=${LABAI_ENABLE_THINK_STEERING:-true}
+      - LABAI_ENABLE_AUTO_WEB_SEARCH=${LABAI_ENABLE_AUTO_WEB_SEARCH:-true}
+      - LABAI_ENABLE_LONG_TERM_MEMORY=${LABAI_ENABLE_LONG_TERM_MEMORY:-true}
+      - LABAI_VISION_ENABLED=${LABAI_VISION_ENABLED:-true}
+      - LABAI_TIER1_VISION_ENABLED=${LABAI_TIER1_VISION_ENABLED:-false}
+      - LABAI_USER_TOKEN_QUOTA=${LABAI_USER_TOKEN_QUOTA:-10000}
+      - TZ=${TZ:-Asia/Dhaka}
+    depends_on:
+      - redis
+    networks:
+      - labai-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: labai-redis
+    restart: unless-stopped
+    cpuset: "16-19"
+    command: ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    networks:
+      - labai-net
+
+  searxng:
+    image: searxng/searxng:latest
+    container_name: labai-searxng
+    restart: unless-stopped
+    cpuset: "16-19"
+    environment:
+      - SEARXNG_SECRET=${SEARXNG_SECRET_KEY:-change-me-searxng-secret}
+    volumes:
+      - ./searxng/settings.yml:/etc/searxng/settings.yml:ro
+    networks:
+      - labai-net
+
+  node-exporter:
+    image: prom/node-exporter:latest
+    container_name: labai-node01-exporter
+    restart: unless-stopped
+    cpuset: "16-19"
+    pid: host
+    command:
+      - "--path.rootfs=/host"
+    volumes:
+      - "/:/host:ro,rslave"
+    networks:
+      - labai-net
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: labai-prometheus
+    restart: unless-stopped
+    cpuset: "16-19"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    networks:
+      - labai-net
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: labai-grafana
+    restart: unless-stopped
+    cpuset: "16-19"
+    ports:
+      - "3001:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin}
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_DASHBOARDS_MIN_REFRESH_INTERVAL=1s
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    networks:
+      - labai-net
+
+networks:
+  labai-net:
+    driver: bridge
+
+volumes:
+  caddy_data:
+  openwebui_data:
+  prometheus_data:
+  grafana_data:
+```
+
+7. **Build and launch the stack, then wait for OpenWebUI first-boot initialization:**
 ```bash
 cd ~/Deploying-ChatBot/deploy
 sudo docker compose up -d --build
-```
-6. **Watch OpenWebUI first-boot initialization** (downloads `all-MiniLM-L6-v2` embeddings on a fresh volume):
-```bash
 sudo docker logs -f labai-openwebui
 # Wait for: "Application startup complete."
 ```
