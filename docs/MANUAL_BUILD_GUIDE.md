@@ -867,7 +867,9 @@ services:
     container_name: labai-redis
     restart: unless-stopped
     cpuset: "16-19"
-    command: ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    command: ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
     networks:
       - labai-net
 
@@ -936,6 +938,7 @@ networks:
 volumes:
   caddy_data:
   openwebui_data:
+  redis_data:
   prometheus_data:
   grafana_data:
 ```
