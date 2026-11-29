@@ -126,6 +126,7 @@ Configured in [`gateway/app/router.py`](gateway/app/router.py):
 ```text
 ├── README.md                                  # This A-to-Z guide
 ├── docs/
+│   ├── MANUAL_BUILD_GUIDE.md                  # Zero-script hand-by-hand A-to-Z build & debugging log
 │   ├── ARCHITECTURE.md                        # Hardware bottlenecks & design notes
 │   ├── COMPLETE_GUIDE.md                      # Original operations guide
 │   └── DEEP_DIVE_CONCEPTS.md                  # MLOps & quantization deep dive
