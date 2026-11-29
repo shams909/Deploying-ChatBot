@@ -242,32 +242,208 @@ CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--worker
 
 ### C. Python Control Plane Modules (`gateway/app/`)
 
-Instead of pointing OpenWebUI directly at `llama-server`, we built the FastAPI control plane in `gateway/app/`:
+Instead of pointing OpenWebUI directly at `llama-server`, we built the FastAPI control plane across 7 Python modules in `gateway/app/` (tested by [`test_router.py`](../gateway/tests/test_router.py) and [`test_frontier.py`](../gateway/tests/test_frontier.py)):
 
-1. **`gateway/app/config.py`**: Loads all `LABAI_*` environment variables via `pydantic-settings`:
-   - `tier1_url` & `tier2_url` → `node01:8082`, `tier3_url` → `node02:8083`
-   - `tier1_supports_thinking=False`, `tier2_supports_thinking=False`, `tier3_supports_thinking=True`
-   - `node1_max_concurrent=3`, `node2_queue_limit=2`, `circuit_breaker_failures=3`
-2. **`gateway/app/backends.py`**:
-   - Holds `asyncio.Semaphore(settings.node1_max_concurrent)` (`3` slots) for `node01`
-   - Polls `/health` every `5s` (`poll_health_once`) and trips a 30s circuit breaker if `node02` fails 3 consecutive requests.
-3. **`gateway/app/router.py`**:
-   - Defines `PUBLIC_MODELS` (9 models) and `MODE_CONFIGS` (`labai-seductive`, `labai-unhinged`, `labai-conspiracy`, `labai-therapist`, `labai-strategist`).
-   - **3-Stage Routing (`route_request`)**: combines regex/length heuristics (`compute_heuristic_complexity`) + local ONNX embeddings (`SemanticScorer` with `BAAI/bge-small-en-v1.5`) + live `node02` health/queue checks.
-   - **Prompt Isolation**: `PRO_SYSTEM_PROMPT` + `is_conversational=False` when `requested_model == "labai-pro"` so Pro never bleeds into girlfriend roleplay; `BASE_SYSTEM_PROMPT` for `labai-auto`.
-   - **Strict Context Trimming (`trim_messages_for_ctx` + `_truncate_message_content`)**: keeps `node01` payloads `<= 9500` chars (fitting inside 4096-token slots even for dense code) and `node02` `<= 24000` chars.
-   - **Tokenizer-Safe Repetition (`resolve_repetition_params`)**: `frequency_penalty=0.0`, `repeat_penalty=1.04–1.05` so Gemma 3's SentencePiece tokenizer never merges `"I am"` → `"Iam"`.
-4. **`gateway/app/cache.py` & `gateway/app/memory.py`**:
-   - Redis exact SHA-256 cache + cosine-similarity semantic cache (`0.88` threshold).
-   - Cross-chat memory extraction/recall (`labai:memory:<user_id>`), `persona`, `temp` mode, and sliding per-user token quotas (`labai:quota:<user_id>`).
-5. **`gateway/app/web_search.py`**:
-   - Intent detection (`_WEB_INTENT_PATTERN`, `_IMAGE_INTENT_PATTERN`), SearXNG JSON search, image URL verification, and SSRF-guarded HTML extraction.
-6. **`gateway/app/main.py`**:
-   - `/v1/chat/completions` SSE streaming + non-streaming handler.
-   - Parallel async pre-fetch via `asyncio.gather(get_persona, recall_memories, fetch_prompt_urls)`.
-   - Tool planning capped at `8500` chars on `node01`.
-   - `DRY` sampler (`dry_multiplier=0.8`, `dry_base=1.75`, `dry_allowed_length=2`, `dry_penalty_last_n=512`) and `repeat_last_n=128` on conversational/mode turns.
-   - Prometheus metrics (`/metrics`).
+#### 1. [`gateway/app/config.py`](../gateway/app/config.py) *(Full File)*
+Loads all `LABAI_*` environment variables via `pydantic-settings`:
+```python
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="LABAI_", env_file=".env", extra="ignore")
+
+    tier1_url: str = "http://127.0.0.1:8082"
+    tier2_url: str = "http://127.0.0.1:8082"
+    tier3_url: str = "http://192.168.9.135:8083"
+    tier1_supports_thinking: bool = False
+    tier2_supports_thinking: bool = False
+    tier3_supports_thinking: bool = True
+
+    redis_url: str = "redis://127.0.0.1:6379/0"
+    searxng_url: str = "http://127.0.0.1:8080"
+
+    enable_semantic_embedder: bool = True
+    enable_llm_router_judge: bool = True
+    embedder_model: str = "BAAI/bge-small-en-v1.5"
+    semantic_cache_threshold: float = 0.88
+    cache_max_temperature: float = 0.85
+    semantic_cache_ttl_seconds: int = 86400
+    semantic_cache_max_entries: int = 250
+
+    budget_quick_tokens: int = 768
+    budget_standard_tokens: int = 2048
+    budget_deep_tokens: int = 4096
+    hard_max_tokens: int = 4096
+
+    node1_max_concurrent: int = 3
+    node2_queue_limit: int = 2
+    circuit_breaker_failures: int = 3
+    circuit_breaker_cooldown_seconds: int = 30
+    user_token_quota: int = 10000
+    quota_window_seconds: int = 900
+
+    enable_routing_badge: bool = False
+    enable_think_steering: bool = True
+    enable_auto_web_search: bool = True
+    enable_long_term_memory: bool = True
+    vision_enabled: bool = False
+    tier1_vision_enabled: bool = False
+    web_search_max_results: int = 3
+    memory_max_items_per_user: int = 50
+    memory_recall_top_k: int = 4
+
+
+settings = Settings()
+```
+
+#### 2. [`gateway/app/backends.py`](../gateway/app/backends.py) *(Full File)*
+Manages `node01` concurrency (`asyncio.Semaphore`) and `node02` circuit breaker + 5s `/health` polling:
+```python
+from __future__ import annotations
+
+import asyncio
+import time
+from dataclasses import dataclass
+
+import httpx
+
+from app.config import settings
+from app.router import ModelTier
+
+
+@dataclass
+class CircuitState:
+    consecutive_failures: int = 0
+    open_until: float = 0.0
+    healthy: bool = True
+    queue_depth: int = 0
+
+
+class BackendManager:
+    def __init__(self) -> None:
+        self.node1_semaphore = asyncio.Semaphore(settings.node1_max_concurrent)
+        self.node2_state = CircuitState()
+        self.tier_health: dict[ModelTier, bool] = {
+            ModelTier.FAST: True,
+            ModelTier.REASONING: True,
+            ModelTier.PRO: True,
+        }
+        self._client = httpx.AsyncClient(timeout=httpx.Timeout(connect=5.0, read=180.0, write=30.0, pool=10.0))
+
+    async def close(self) -> None:
+        await self._client.aclose()
+
+    def url_for_tier(self, tier: ModelTier) -> str:
+        if tier == ModelTier.FAST:
+            return settings.tier1_url
+        if tier == ModelTier.REASONING:
+            return settings.tier2_url
+        return settings.tier3_url
+
+    def is_node2_available(self) -> bool:
+        if time.monotonic() < self.node2_state.open_until:
+            return False
+        return self.node2_state.healthy
+
+    def record_node2_success(self) -> None:
+        self.node2_state.consecutive_failures = 0
+        self.node2_state.open_until = 0.0
+        self.node2_state.healthy = True
+
+    def record_node2_failure(self) -> None:
+        self.node2_state.consecutive_failures += 1
+        if self.node2_state.consecutive_failures >= settings.circuit_breaker_failures:
+            self.node2_state.open_until = time.monotonic() + settings.circuit_breaker_cooldown_seconds
+            self.node2_state.healthy = False
+
+    async def poll_health_once(self) -> dict[str, bool]:
+        for tier in ModelTier:
+            url = self.url_for_tier(tier)
+            try:
+                resp = await self._client.get(f"{url}/health", timeout=2.5)
+                ok = resp.status_code == 200
+            except Exception:
+                ok = False
+            self.tier_health[tier] = ok
+            if tier == ModelTier.PRO:
+                if ok and time.monotonic() >= self.node2_state.open_until:
+                    self.node2_state.healthy = True
+                elif not ok:
+                    self.node2_state.healthy = False
+        return {t.value: v for t, v in self.tier_health.items()}
+
+    @property
+    def client(self) -> httpx.AsyncClient:
+        return self._client
+
+
+backend_manager = BackendManager()
+```
+
+#### 3. [`gateway/app/router.py`](../gateway/app/router.py) *(670 lines — Key Logic)*
+- **Models & Modes:** `PUBLIC_MODELS` (9 selectable IDs) and `MODE_CONFIGS` (`labai-seductive`, `labai-unhinged`, `labai-conspiracy`, `labai-therapist`, `labai-strategist`).
+- **3-Stage Routing (`route_request`):** Combines `compute_heuristic_complexity()`, `SemanticScorer` (`BAAI/bge-small-en-v1.5`), and `node02` availability.
+- **Prompt Isolation:** Uses `PRO_SYSTEM_PROMPT` + `is_conversational = False` when `requested_model == "labai-pro"` (stopping GF persona bleed), and `BASE_SYSTEM_PROMPT` for `labai-auto`.
+- **Context Trimming (`trim_messages_for_ctx` + `_truncate_message_content`):** Guarantees `<= 9500` chars on `node01` (4096-token slots) and `<= 24000` chars on `node02`:
+```python
+def trim_messages_for_ctx(messages: list[dict[str, Any]], max_chars: int = 9500) -> list[dict[str, Any]]:
+    """Keep system prompt + most recent turns strictly inside Node01's 4096-token per-slot budget."""
+    if not messages:
+        return messages
+    total = sum(len(str(m.get("content", ""))) for m in messages)
+    if total <= max_chars:
+        return messages
+    head: list[dict[str, Any]] = []
+    if messages[0].get("role") == "system":
+        sys_msg = messages[0]
+        sys_cap = max(512, max_chars // 2)
+        if len(str(sys_msg.get("content", ""))) > sys_cap:
+            sys_msg = _truncate_message_content(sys_msg, sys_cap)
+        head = [sys_msg]
+    tail_pool = messages[1:] if head else messages
+    budget = max(256, max_chars - sum(len(str(m.get("content", ""))) for m in head))
+    kept_rev: list[dict[str, Any]] = []
+    for msg in reversed(tail_pool):
+        msg_len = len(str(msg.get("content", "")))
+        if msg_len > budget:
+            if not kept_rev:
+                kept_rev.append(_truncate_message_content(msg, budget))
+            break
+        kept_rev.append(msg)
+        budget -= msg_len
+    return head + list(reversed(kept_rev))
+```
+- **Tokenizer-Safe Repetition (`resolve_repetition_params`):** Sets `frequency_penalty=0.0`, `repeat_penalty=1.04–1.05`, `min_p=0.05` so Gemma 3's SentencePiece tokenizer never merges `"I am"` → `"Iam"`.
+
+#### 4. [`gateway/app/cache.py`](../gateway/app/cache.py) & [`gateway/app/memory.py`](../gateway/app/memory.py)
+- **`cache.py`:** `CacheAndQuotaManager` runs SHA-256 exact lookup (`labai:cache:exact:<hash>`) + `0.88` cosine-similarity semantic lookup (`labai:cache:semantic_ring`) + sliding user token quotas (`labai:quota:<user_id>`).
+- **`memory.py`:** Intercepts `memory`, `memory clear`, `memory off/on`, `persona`, and `temp on/off` commands before LLM calls (`handle_memory_command`), and extracts/recalls cross-chat facts in `labai:memory:<user_id>`.
+
+#### 5. [`gateway/app/web_search.py`](../gateway/app/web_search.py)
+- Detects live web/image intent (`might_need_tools`), defines `TOOLS_SCHEMA` (`web_search`, `image_search`), queries SearXNG JSON API, and enforces SSRF protection when fetching URLs in prompts.
+
+#### 6. [`gateway/app/main.py`](../gateway/app/main.py) *(730 lines — Key Pipeline)*
+- Exposes `/healthz`, `/readyz`, `/metrics`, `/v1/models`, `/v1/tools/image-search`, `/v1/memory`, and `/v1/chat/completions`.
+- Runs persona, memory, and URL pre-fetching concurrently, applies `DRY` + `repeat_last_n=128` for conversational turns, and streams SSE chunks:
+```python
+# Parallel pre-fetch (main.py)
+persona_raw, recalled_memory, url_context = await asyncio.gather(
+    get_persona(user_id),
+    recall_memories(user_id, user_prompt) if (not decision.is_casual_chat and not temp_mode) else asyncio.sleep(0, result=None),
+    fetch_prompt_urls(backend_manager.client, user_prompt) if has_urls else asyncio.sleep(0, result=None),
+)
+
+# DRY + Thinking + Context Cap before upstream call (main.py)
+if supports_thinking(decision.target_tier):
+    upstream_payload["chat_template_kwargs"] = {"enable_thinking": decision.enable_thinking}
+if decision.is_conversational and not is_grounded_final:
+    upstream_payload["repeat_last_n"] = 128
+    upstream_payload["dry_multiplier"] = 0.8
+    upstream_payload["dry_base"] = 1.75
+    upstream_payload["dry_allowed_length"] = 2
+    upstream_payload["dry_penalty_last_n"] = 512
+```
 
 ### D. Verify Gateway Logic With Unit Tests Before Building Docker
 ```bash
