@@ -13,7 +13,9 @@
   "tags": [
     "labai",
     "llm",
-    "mlops"
+    "mlops",
+    "gemma3",
+    "stheno"
   ],
   "templating": {
     "list": []
@@ -33,80 +35,22 @@
       "5m"
     ]
   },
-  "title": "LabAI Cluster — Inference & Hardware Telemetry",
+  "title": "LabAI Cluster — Inference, Grok Modes & Hardware",
   "uid": "labai-cluster-main",
-  "version": 1,
+  "version": 2,
   "panels": [
     {
       "id": 1,
       "type": "stat",
-      "title": "Tier 1: Fast (4B | node01)",
+      "title": "Node 01 (Gemma-3-4B :8082)",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
         "h": 4,
-        "w": 4,
+        "w": 3,
         "x": 0,
-        "y": 0
-      },
-      "targets": [
-        {
-          "expr": "labai_backend_up{tier=\"labai-fast\"}",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "mappings": [
-            {
-              "type": "value",
-              "options": {
-                "0": {
-                  "text": "DOWN",
-                  "color": "red"
-                },
-                "1": {
-                  "text": "UP",
-                  "color": "green"
-                }
-              }
-            }
-          ],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "red",
-                "value": null
-              },
-              {
-                "color": "green",
-                "value": 1
-              }
-            ]
-          }
-        }
-      },
-      "options": {
-        "colorMode": "background",
-        "graphMode": "none",
-        "textMode": "value"
-      }
-    },
-    {
-      "id": 2,
-      "type": "stat",
-      "title": "Tier 2: Reasoning (8B | node01)",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 4,
-        "w": 4,
-        "x": 4,
         "y": 0
       },
       "targets": [
@@ -154,17 +98,17 @@
       }
     },
     {
-      "id": 3,
+      "id": 2,
       "type": "stat",
-      "title": "Tier 3: Pro (14B | node02)",
+      "title": "Node 02 (Pro / RP :8083)",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
         "h": 4,
-        "w": 4,
-        "x": 8,
+        "w": 3,
+        "x": 3,
         "y": 0
       },
       "targets": [
@@ -212,7 +156,7 @@
       }
     },
     {
-      "id": 4,
+      "id": 3,
       "type": "stat",
       "title": "Total Requests",
       "datasource": {
@@ -221,8 +165,8 @@
       },
       "gridPos": {
         "h": 4,
-        "w": 4,
-        "x": 12,
+        "w": 3,
+        "x": 6,
         "y": 0
       },
       "targets": [
@@ -234,9 +178,6 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "color": {
-            "mode": "thresholds"
-          },
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -254,17 +195,56 @@
       }
     },
     {
-      "id": 5,
+      "id": 4,
       "type": "stat",
-      "title": "Cache Hit Rate (Eligible)",
+      "title": "Tokens Generated",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
         "h": 4,
-        "w": 4,
-        "x": 16,
+        "w": 3,
+        "x": 9,
+        "y": 0
+      },
+      "targets": [
+        {
+          "expr": "sum(labai_tokens_generated_total) or vector(0)",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "purple",
+                "value": null
+              }
+            ]
+          }
+        }
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area"
+      }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Cache Hit Rate",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 12,
         "y": 0
       },
       "targets": [
@@ -300,6 +280,84 @@
     {
       "id": 6,
       "type": "stat",
+      "title": "Live Web Searches",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 15,
+        "y": 0
+      },
+      "targets": [
+        {
+          "expr": "labai_web_searches_total or vector(0)",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "cyan",
+                "value": null
+              }
+            ]
+          }
+        }
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area"
+      }
+    },
+    {
+      "id": 7,
+      "type": "stat",
+      "title": "Memory Recalls",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 18,
+        "y": 0
+      },
+      "targets": [
+        {
+          "expr": "labai_memory_recalls_total or vector(0)",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        }
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area"
+      }
+    },
+    {
+      "id": 8,
+      "type": "stat",
       "title": "Node 02 Queue Depth",
       "datasource": {
         "type": "prometheus",
@@ -307,8 +365,8 @@
       },
       "gridPos": {
         "h": 4,
-        "w": 4,
-        "x": 20,
+        "w": 3,
+        "x": 21,
         "y": 0
       },
       "targets": [
@@ -345,7 +403,7 @@
       }
     },
     {
-      "id": 7,
+      "id": 9,
       "type": "timeseries",
       "title": "Decode Speed (Median tok/s per Tier)",
       "datasource": {
@@ -378,7 +436,7 @@
       }
     },
     {
-      "id": 8,
+      "id": 10,
       "type": "timeseries",
       "title": "Time to First Token (TTFT p50 & p95)",
       "datasource": {
@@ -416,9 +474,9 @@
       }
     },
     {
-      "id": 9,
-      "type": "timeseries",
-      "title": "Request Distribution by Target Tier & Cache",
+      "id": 11,
+      "type": "piechart",
+      "title": "Model & Grok Mode Popularity",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -428,6 +486,44 @@
         "w": 8,
         "x": 16,
         "y": 4
+      },
+      "targets": [
+        {
+          "expr": "sum by (requested_model) (labai_requests_total)",
+          "legendFormat": "{{requested_model}}",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "pieType": "donut",
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "values": [
+            "value",
+            "percent"
+          ]
+        },
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      }
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "Request Distribution by Tier & Cache",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 12
       },
       "targets": [
         {
@@ -453,7 +549,44 @@
       }
     },
     {
-      "id": 10,
+      "id": 13,
+      "type": "timeseries",
+      "title": "Token Throughput (tok/min) & Active llama.cpp Slots",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 12
+      },
+      "targets": [
+        {
+          "expr": "sum by (tier) (rate(labai_tokens_generated_total[5m])) * 60",
+          "legendFormat": "{{tier}} tok/min",
+          "refId": "A"
+        },
+        {
+          "expr": "llamacpp:requests_processing",
+          "legendFormat": "{{job}} active slots",
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 15
+          }
+        }
+      }
+    },
+    {
+      "id": 14,
       "type": "timeseries",
       "title": "P-Core vs E-Core CPU Load % (node01 & node02)",
       "datasource": {
@@ -464,7 +597,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 12
+        "y": 20
       },
       "targets": [
         {
@@ -492,9 +625,9 @@
       }
     },
     {
-      "id": 11,
+      "id": 15,
       "type": "timeseries",
-      "title": "RAM Usage % & Network Throughput (node01 vs node02)",
+      "title": "Available RAM & Swap Used (GB — node01 vs node02)",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -503,24 +636,29 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 12
+        "y": 20
       },
       "targets": [
         {
-          "expr": "100 * (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes))",
-          "legendFormat": "{{job}} RAM Used %",
+          "expr": "node_memory_MemAvailable_bytes / (1024 * 1024 * 1024)",
+          "legendFormat": "{{job}} Available RAM (GB)",
           "refId": "A"
+        },
+        {
+          "expr": "(node_memory_SwapTotal_bytes - node_memory_SwapFree_bytes) / (1024 * 1024 * 1024)",
+          "legendFormat": "{{job}} Swap Used (GB)",
+          "refId": "B"
         },
         {
           "expr": "sum by (job) (rate(node_network_receive_bytes_total{device!~\"lo|veth.*|br.*|docker.*\"}[1m]) + rate(node_network_transmit_bytes_total{device!~\"lo|veth.*|br.*|docker.*\"}[1m])) * 8 / 1e6",
           "legendFormat": "{{job}} Net Mbps",
-          "refId": "B"
+          "refId": "C"
         }
       ],
       "fieldConfig": {
         "defaults": {
           "min": 0,
-          "max": 100,
+          "decimals": 2,
           "custom": {
             "drawStyle": "line",
             "lineWidth": 2,
