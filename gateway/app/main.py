@@ -63,6 +63,9 @@ CACHE_COUNTER = Counter("labai_cache_events_total", "Cache lookup outcomes", ["o
 TOKEN_COUNTER = Counter("labai_tokens_generated_total", "Total output tokens streamed", ["tier"])
 WEB_SEARCH_COUNTER = Counter("labai_web_searches_total", "Auto-triggered web searches")
 MEMORY_RECALL_COUNTER = Counter("labai_memory_recalls_total", "Requests enriched with cross-chat memory")
+FALLBACK_COUNTER = Counter("labai_fallbacks_total", "Requests that fell back from Node 02 to Node 01", ["reason"])
+QUOTA_DENIED_COUNTER = Counter("labai_quota_denied_total", "Requests rejected with HTTP 429 quota or concurrency limit")
+ERROR_COUNTER = Counter("labai_upstream_errors_total", "Upstream streaming or completion errors", ["tier"])
 TTFT_HIST = Histogram("labai_ttft_seconds", "Time to first token in seconds", ["tier"], buckets=(0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0))
 TPOT_HIST = Histogram("labai_tpot_seconds", "Time per output token in seconds", ["tier"], buckets=(0.02, 0.05, 0.1, 0.15, 0.25, 0.4, 0.8))
 BACKEND_UP = Gauge("labai_backend_up", "Backend health status (1=up, 0=down)", ["tier"])
@@ -243,7 +246,10 @@ async def chat_completions(
 
         allowed, deny_reason = await cache_manager.check_and_acquire_user_slot(user_id)
         if not allowed:
+            QUOTA_DENIED_COUNTER.inc()
             raise HTTPException(status_code=429, detail=deny_reason)
+    if decision.fallback_applied:
+        FALLBACK_COUNTER.labels(reason=decision.reason).inc()
 
     if (
         settings.enable_llm_router_judge
@@ -727,6 +733,7 @@ async def _stream_upstream(
         if save_memories:
             asyncio.create_task(extract_and_save_memories(user_id, chat_id, user_prompt))
     except Exception as exc:
+        ERROR_COUNTER.labels(tier=decision.target_tier.value).inc()
         logger.error("Upstream stream failed on %s: %s", decision.target_tier.value, exc)
         yield _sse_chunk(chunk_id, req_model, content=f"\n\n[Gateway Error: {exc}]", finish_reason="stop")
         yield "data: [DONE]\n\n"

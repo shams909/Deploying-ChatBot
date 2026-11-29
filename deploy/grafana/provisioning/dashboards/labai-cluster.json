@@ -43,379 +43,129 @@
       "id": 1,
       "type": "stat",
       "title": "Node 01 (Gemma-3-4B :8082)",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 4,
-        "w": 3,
-        "x": 0,
-        "y": 0
-      },
-      "targets": [
-        {
-          "expr": "labai_backend_up{tier=\"labai-reasoning\"}",
-          "refId": "A"
-        }
-      ],
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 4, "w": 3, "x": 0, "y": 0 },
+      "targets": [{ "expr": "labai_backend_up{tier=\"labai-reasoning\"}", "refId": "A" }],
       "fieldConfig": {
         "defaults": {
-          "mappings": [
-            {
-              "type": "value",
-              "options": {
-                "0": {
-                  "text": "DOWN",
-                  "color": "red"
-                },
-                "1": {
-                  "text": "UP",
-                  "color": "green"
-                }
-              }
-            }
-          ],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "red",
-                "value": null
-              },
-              {
-                "color": "green",
-                "value": 1
-              }
-            ]
-          }
+          "mappings": [{ "type": "value", "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } } }],
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "red", "value": null }, { "color": "green", "value": 1 }] }
         }
       },
-      "options": {
-        "colorMode": "background",
-        "graphMode": "none",
-        "textMode": "value"
-      }
+      "options": { "colorMode": "background", "graphMode": "none", "textMode": "value" }
     },
     {
       "id": 2,
       "type": "stat",
       "title": "Node 02 (Pro / RP :8083)",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 4,
-        "w": 3,
-        "x": 3,
-        "y": 0
-      },
-      "targets": [
-        {
-          "expr": "labai_backend_up{tier=\"labai-pro\"}",
-          "refId": "A"
-        }
-      ],
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 4, "w": 3, "x": 3, "y": 0 },
+      "targets": [{ "expr": "labai_backend_up{tier=\"labai-pro\"}", "refId": "A" }],
       "fieldConfig": {
         "defaults": {
-          "mappings": [
-            {
-              "type": "value",
-              "options": {
-                "0": {
-                  "text": "DOWN",
-                  "color": "red"
-                },
-                "1": {
-                  "text": "UP",
-                  "color": "green"
-                }
-              }
-            }
-          ],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "red",
-                "value": null
-              },
-              {
-                "color": "green",
-                "value": 1
-              }
-            ]
-          }
+          "mappings": [{ "type": "value", "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } } }],
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "red", "value": null }, { "color": "green", "value": 1 }] }
         }
       },
-      "options": {
-        "colorMode": "background",
-        "graphMode": "none",
-        "textMode": "value"
-      }
+      "options": { "colorMode": "background", "graphMode": "none", "textMode": "value" }
     },
     {
       "id": 3,
       "type": "stat",
       "title": "Total Requests",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 4,
-        "w": 3,
-        "x": 6,
-        "y": 0
-      },
-      "targets": [
-        {
-          "expr": "sum(labai_requests_total) or vector(0)",
-          "refId": "A"
-        }
-      ],
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 4, "w": 3, "x": 6, "y": 0 },
+      "targets": [{ "expr": "sum(labai_requests_total) or vector(0)", "refId": "A" }],
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "blue",
-                "value": null
-              }
-            ]
-          }
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "blue", "value": null }] }
         }
       },
-      "options": {
-        "colorMode": "value",
-        "graphMode": "area"
-      }
+      "options": { "colorMode": "value", "graphMode": "area" }
     },
     {
       "id": 4,
       "type": "stat",
       "title": "Tokens Generated",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 4,
-        "w": 3,
-        "x": 9,
-        "y": 0
-      },
-      "targets": [
-        {
-          "expr": "sum(labai_tokens_generated_total) or vector(0)",
-          "refId": "A"
-        }
-      ],
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 4, "w": 3, "x": 9, "y": 0 },
+      "targets": [{ "expr": "sum(labai_tokens_generated_total) or vector(0)", "refId": "A" }],
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "purple",
-                "value": null
-              }
-            ]
-          }
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "purple", "value": null }] }
         }
       },
-      "options": {
-        "colorMode": "value",
-        "graphMode": "area"
-      }
+      "options": { "colorMode": "value", "graphMode": "area" }
     },
     {
       "id": 5,
       "type": "stat",
       "title": "Cache Hit Rate",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 4,
-        "w": 3,
-        "x": 12,
-        "y": 0
-      },
-      "targets": [
-        {
-          "expr": "100 * (sum(labai_cache_events_total{outcome=~\"HIT_EXACT|HIT_SEMANTIC\"}) or vector(0)) / clamp_min(sum(labai_cache_events_total{outcome!=\"BYPASS\"}) or vector(1), 1)",
-          "refId": "A"
-        }
-      ],
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 4, "w": 3, "x": 12, "y": 0 },
+      "targets": [{ "expr": "100 * (sum(labai_cache_events_total{outcome=~\"HIT_EXACT|HIT_SEMANTIC\"}) or vector(0)) / clamp_min(sum(labai_cache_events_total{outcome!=\"BYPASS\"}) or vector(1), 1)", "refId": "A" }],
       "fieldConfig": {
         "defaults": {
           "unit": "percent",
           "decimals": 1,
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "orange",
-                "value": null
-              },
-              {
-                "color": "green",
-                "value": 20
-              }
-            ]
-          }
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "orange", "value": null }, { "color": "green", "value": 20 }] }
         }
       },
-      "options": {
-        "colorMode": "value",
-        "graphMode": "area"
-      }
+      "options": { "colorMode": "value", "graphMode": "area" }
     },
     {
       "id": 6,
       "type": "stat",
       "title": "Live Web Searches",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 4,
-        "w": 3,
-        "x": 15,
-        "y": 0
-      },
-      "targets": [
-        {
-          "expr": "labai_web_searches_total or vector(0)",
-          "refId": "A"
-        }
-      ],
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 4, "w": 3, "x": 15, "y": 0 },
+      "targets": [{ "expr": "labai_web_searches_total or vector(0)", "refId": "A" }],
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "cyan",
-                "value": null
-              }
-            ]
-          }
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "cyan", "value": null }] }
         }
       },
-      "options": {
-        "colorMode": "value",
-        "graphMode": "area"
-      }
+      "options": { "colorMode": "value", "graphMode": "area" }
     },
     {
       "id": 7,
       "type": "stat",
       "title": "Memory Recalls",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 4,
-        "w": 3,
-        "x": 18,
-        "y": 0
-      },
-      "targets": [
-        {
-          "expr": "labai_memory_recalls_total or vector(0)",
-          "refId": "A"
-        }
-      ],
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 4, "w": 3, "x": 18, "y": 0 },
+      "targets": [{ "expr": "labai_memory_recalls_total or vector(0)", "refId": "A" }],
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          }
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }] }
         }
       },
-      "options": {
-        "colorMode": "value",
-        "graphMode": "area"
-      }
+      "options": { "colorMode": "value", "graphMode": "area" }
     },
     {
       "id": 8,
       "type": "stat",
       "title": "Node 02 Queue Depth",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 4,
-        "w": 3,
-        "x": 21,
-        "y": 0
-      },
-      "targets": [
-        {
-          "expr": "labai_node2_queue_depth or vector(0)",
-          "refId": "A"
-        }
-      ],
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 4, "w": 3, "x": 21, "y": 0 },
+      "targets": [{ "expr": "labai_node2_queue_depth or vector(0)", "refId": "A" }],
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "yellow",
-                "value": 2
-              },
-              {
-                "color": "red",
-                "value": 3
-              }
-            ]
-          }
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 2 }, { "color": "red", "value": 3 }] }
         }
       },
-      "options": {
-        "colorMode": "background",
-        "graphMode": "none"
-      }
+      "options": { "colorMode": "background", "graphMode": "none" }
     },
     {
       "id": 9,
       "type": "timeseries",
       "title": "Decode Speed (Median tok/s per Tier)",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 8,
-        "x": 0,
-        "y": 4
-      },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 4 },
       "targets": [
         {
           "expr": "1 / clamp_min(histogram_quantile(0.50, sum by (le, tier) (rate(labai_tpot_seconds_bucket[5m]))), 0.001)",
@@ -427,11 +177,7 @@
         "defaults": {
           "unit": "short",
           "min": 0,
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 2,
-            "fillOpacity": 15
-          }
+          "custom": { "drawStyle": "line", "lineWidth": 2, "fillOpacity": 15 }
         }
       }
     },
@@ -439,16 +185,8 @@
       "id": 10,
       "type": "timeseries",
       "title": "Time to First Token (TTFT p50 & p95)",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 8,
-        "x": 8,
-        "y": 4
-      },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 4 },
       "targets": [
         {
           "expr": "histogram_quantile(0.50, sum by (le, tier) (rate(labai_ttft_seconds_bucket[5m])))",
@@ -465,11 +203,7 @@
         "defaults": {
           "unit": "s",
           "min": 0,
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 2,
-            "fillOpacity": 10
-          }
+          "custom": { "drawStyle": "line", "lineWidth": 2, "fillOpacity": 10 }
         }
       }
     },
@@ -477,16 +211,8 @@
       "id": 11,
       "type": "piechart",
       "title": "Model & Grok Mode Popularity",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 8,
-        "x": 16,
-        "y": 4
-      },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 4 },
       "targets": [
         {
           "expr": "sum by (requested_model) (labai_requests_total)",
@@ -496,35 +222,16 @@
       ],
       "options": {
         "pieType": "donut",
-        "legend": {
-          "displayMode": "table",
-          "placement": "right",
-          "values": [
-            "value",
-            "percent"
-          ]
-        },
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        }
+        "legend": { "displayMode": "table", "placement": "right", "values": ["value", "percent"] },
+        "reduceOptions": { "calcs": ["lastNotNull"] }
       }
     },
     {
       "id": 12,
       "type": "timeseries",
       "title": "Request Distribution by Tier & Cache",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 12
-      },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 12 },
       "targets": [
         {
           "expr": "sum by (target_tier) (rate(labai_requests_total[5m])) * 60",
@@ -541,10 +248,7 @@
         "defaults": {
           "unit": "reqpm",
           "min": 0,
-          "custom": {
-            "drawStyle": "bars",
-            "fillOpacity": 50
-          }
+          "custom": { "drawStyle": "bars", "fillOpacity": 50 }
         }
       }
     },
@@ -552,16 +256,8 @@
       "id": 13,
       "type": "timeseries",
       "title": "Token Throughput (tok/min) & Active llama.cpp Slots",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 12
-      },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 12 },
       "targets": [
         {
           "expr": "sum by (tier) (rate(labai_tokens_generated_total[5m])) * 60",
@@ -577,11 +273,7 @@
       "fieldConfig": {
         "defaults": {
           "min": 0,
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 2,
-            "fillOpacity": 15
-          }
+          "custom": { "drawStyle": "line", "lineWidth": 2, "fillOpacity": 15 }
         }
       }
     },
@@ -589,16 +281,8 @@
       "id": 14,
       "type": "timeseries",
       "title": "P-Core vs E-Core CPU Load % (node01 & node02)",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 20
-      },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 20 },
       "targets": [
         {
           "expr": "100 - (avg by (job) (rate(node_cpu_seconds_total{mode=\"idle\", cpu=~\"0|1|2|3|4|5|6|7|8|9|10|11|12|13|14|15\"}[1m])) * 100)",
@@ -616,11 +300,7 @@
           "unit": "percent",
           "min": 0,
           "max": 100,
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 2,
-            "fillOpacity": 15
-          }
+          "custom": { "drawStyle": "line", "lineWidth": 2, "fillOpacity": 15 }
         }
       }
     },
@@ -628,16 +308,8 @@
       "id": 15,
       "type": "timeseries",
       "title": "Available RAM & Swap Used (GB — node01 vs node02)",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 20
-      },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 20 },
       "targets": [
         {
           "expr": "node_memory_MemAvailable_bytes / (1024 * 1024 * 1024)",
@@ -659,11 +331,59 @@
         "defaults": {
           "min": 0,
           "decimals": 2,
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 2,
-            "fillOpacity": 15
-          }
+          "custom": { "drawStyle": "line", "lineWidth": 2, "fillOpacity": 15 }
+        }
+      }
+    },
+    {
+      "id": 16,
+      "type": "timeseries",
+      "title": "KV-Cache Fullness % (node01 & node02)",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 7, "w": 12, "x": 0, "y": 28 },
+      "targets": [
+        {
+          "expr": "100 * llamacpp:kv_cache_usage_ratio",
+          "legendFormat": "{{job}} KV Used %",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "custom": { "drawStyle": "line", "lineWidth": 2, "fillOpacity": 15 }
+        }
+      }
+    },
+    {
+      "id": 17,
+      "type": "timeseries",
+      "title": "Fallbacks, 429 Quotas & Upstream Errors (/min)",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 7, "w": 12, "x": 12, "y": 28 },
+      "targets": [
+        {
+          "expr": "sum by (reason) (rate(labai_fallbacks_total[5m])) * 60",
+          "legendFormat": "Fallback: {{reason}}",
+          "refId": "A"
+        },
+        {
+          "expr": "rate(labai_quota_denied_total[5m]) * 60",
+          "legendFormat": "Quota 429s (/min)",
+          "refId": "B"
+        },
+        {
+          "expr": "sum by (tier) (rate(labai_upstream_errors_total[5m])) * 60",
+          "legendFormat": "Error: {{tier}}",
+          "refId": "C"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "custom": { "drawStyle": "bars", "fillOpacity": 50 }
         }
       }
     }
